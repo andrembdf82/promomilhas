@@ -13,7 +13,8 @@ WorkingDirectory=/home/andremarquesdf/whatsapp-bot
 EnvironmentFile=/etc/airlert/whatsapp.env
 ExecStart=/usr/local/bin/node /home/andremarquesdf/whatsapp-bot/index.js
 Restart=always
-RestartSec=20
+# Space retries so transient failures cannot exhaust five starts in 300s.
+RestartSec=90
 TimeoutStopSec=45
 KillMode=control-group
 UMask=0077

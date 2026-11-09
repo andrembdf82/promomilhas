@@ -17,7 +17,7 @@ agente do Google. O usuário precisa de sudo para instalar os componentes.
 
 Copie os arquivos ativos de `backend`, incluindo `package-lock.json`,
 `grupos-monitorados.txt`, `self-chat.js`, `media-download.js`, `chat-summary.js`,
-`offer-sender.js` e `deploy`.
+`offer-sender.js`, `navigation-retry.js` e `deploy`.
 Não copie sessões, credenciais ou `node_modules` do computador.
 
 Na VM, dentro de `~/whatsapp-bot`:
@@ -154,3 +154,13 @@ Configure `WHATSAPP_SEND_SECRET` no ambiente do bot e o mesmo valor em
 `AIRLERT_WHATSAPP_SECRET` no backend Oracle. No backend, use
 `AIRLERT_WHATSAPP_URL=http://127.0.0.1:3002/ofertas`.
 Veja o [contrato e fluxo de entrega](../../../../service-airlert/README.md#envio-de-ofertas-pelo-whatsapp).
+
+## Recuperação após falhas de inicialização
+
+O cliente repete a injeção até quatro vezes quando o WhatsApp Web navega e
+destrói o contexto da página durante a inicialização. Outros erros continuam
+sendo propagados. O serviço aguarda 90 segundos entre reinícios, evitando
+esgotar o limite de cinco inicializações em 300 segundos e ficar parado após
+uma falha transitória. O timer com `try-restart` não recupera um serviço que já
+está no estado `failed`; nesse caso, investigue os logs e use
+`sudo systemctl reset-failed whatsapp-bot` e `sudo systemctl start whatsapp-bot`.
