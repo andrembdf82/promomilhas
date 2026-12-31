@@ -1,0 +1,16 @@
+[Unit]
+Description=Local virtual display for Airlert WhatsApp Chromium
+Before=whatsapp-bot.service
+
+[Service]
+Type=simple
+User=andremarquesdf
+Group=andremarquesdf
+ExecStart=/usr/bin/Xvfb :99 -screen 0 800x600x24 -nolisten tcp -noreset
+Restart=on-failure
+RestartSec=5
+UMask=0077
+MemoryAccounting=true
+
+[Install]
+WantedBy=multi-user.target

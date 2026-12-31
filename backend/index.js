@@ -1,3 +1,4 @@
+import { browserLifecycleOptions } from './browser-lifecycle.js';
 import { createOfferSender } from './offer-sender.js';
 import { loadMonitoredGroups } from './monitored-groups.js';
 import { createMessageProcessor } from './message-processor.js';
@@ -53,8 +54,15 @@ const client = new Client({
   webVersionCache: {
     type: 'none'
   },
+  // Use the installed browser's identity instead of the library's Chrome 101 UA.
+  userAgent: false,
+  // Allow the small production VM time to initialize the WhatsApp socket.
+  authTimeoutMs: 120000,
   puppeteer: {
-    headless: true,
+    ...browserLifecycleOptions,
+    // Puppeteer adds this flag by default; use the VM's /dev/shm instead of disk.
+    ignoreDefaultArgs: ['--disable-dev-shm-usage'],
+    headless: process.env.WHATSAPP_HEADLESS !== 'false',
     defaultViewport: {
       width: 800,
       height: 600
@@ -212,7 +220,16 @@ async function optimizeWhatsAppPage() {
 // =========================
 // Eventos do WhatsApp
 // =========================
+function observeWhatsAppPage() {
+  const page = client.pupPage;
+  if (!page || observedPages.has(page)) return;
+  observedPages.add(page);
+  page.on('pageerror', err => logError('❌ Erro no WhatsApp Web durante sincronização:', err.message));
+  page.on('error', err => logError('❌ Falha na página do WhatsApp Web:', err.message));
+}
+
 client.on('qr', (qr) => {
+  observeWhatsAppPage();
   lastKnownStatus = 'QR gerado';
 
   log(`\n📷 QR atualizado às ${new Date().toLocaleTimeString()}. Escaneie somente o último QR exibido:\n`);
@@ -225,12 +242,7 @@ client.on('qr', (qr) => {
 });
 
 client.on('authenticated', () => {
-  const page = client.pupPage;
-  if (page && !observedPages.has(page)) {
-    observedPages.add(page);
-    page.on('pageerror', err => logError('❌ Erro no WhatsApp Web durante sincronização:', err.message));
-    page.on('error', err => logError('❌ Falha na página do WhatsApp Web:', err.message));
-  }
+  observeWhatsAppPage();
   lastKnownStatus = 'Autenticado';
   log('✅ Autenticado. Aguardando sincronização e ativação dos eventos de mensagens...');
   clearTimeout(readyTimer);
@@ -289,11 +301,11 @@ client.on('disconnected', (reason) => {
   if (process.env.RESTART_ON_DISCONNECT === '1') void exitHandler('disconnected');
 });
 
-if (ENABLE_VERBOSE_STATE_LOGS) {
-  client.on('loading_screen', (percent, message) => {
-    log(`🔄 Carregando: ${percent}% - ${message}`);
-  });
+client.on('loading_screen', percent => {
+  log(`🔄 Sincronização do WhatsApp: ${percent}%`);
+});
 
+if (ENABLE_VERBOSE_STATE_LOGS) {
   client.on('change_state', (state) => {
     log('🔄 Estado do cliente:', state);
   });
@@ -347,7 +359,7 @@ client.on('message_create', async (msg) => {
 // =========================
 // Encerramento correto
 // =========================
-async function exitHandler(signal) {
+async function exitHandler(signal, exitCode = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
   offerSender?.close();
@@ -367,8 +379,12 @@ async function exitHandler(signal) {
 
   try {
     await client.destroy();
+    if (lastKnownStatus === 'Desconectado: LOGOUT') {
+      await client.authStrategy.archiveRejectedSession();
+      log('Sessão rejeitada arquivada; a próxima inicialização permitirá nova vinculação.');
+    }
     log('✅ Cliente WhatsApp desconectado com sucesso');
-    process.exit(0);
+    process.exit(exitCode);
   } catch (err) {
     logError('❌ Erro ao encerrar o cliente:', err);
     process.exit(1);
@@ -377,6 +393,7 @@ async function exitHandler(signal) {
 
 process.on('SIGINT', () => exitHandler('SIGINT'));
 process.on('SIGTERM', () => exitHandler('SIGTERM'));
+process.on('SIGHUP', () => exitHandler('SIGHUP'));
 
 process.on('uncaughtException', async (err) => {
   logError('❌ Erro não tratado:', err);
@@ -394,7 +411,9 @@ process.on('unhandledRejection', async (reason) => {
 log('▶️ Iniciando cliente WhatsApp...');
 client.initialize().catch((err) => {
   logError('❌ Erro ao inicializar o cliente WhatsApp:', err);
-  process.exit(1);
+  // Flush the browser profile on startup failures too. An abrupt process.exit
+  // leaves crashed tabs to be restored alongside the next bot page.
+  void exitHandler('initialize-error', 1);
 });
 
 // Heartbeat leve

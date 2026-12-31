@@ -15,7 +15,8 @@ ExecStart=/usr/local/bin/node /home/ubuntu/whatsapp-bot/index.js
 Restart=always
 RestartSec=20
 TimeoutStopSec=45
-KillMode=control-group
+# Node closes Chromium before forced cleanup of remaining processes.
+KillMode=mixed
 UMask=0077
 MemoryAccounting=true
 StandardOutput=journal

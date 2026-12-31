@@ -1,0 +1,11 @@
+[Unit]
+Description=Restart Airlert WhatsApp Bot daily at 04:00 Brasilia time
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 America/Sao_Paulo
+AccuracySec=1min
+Persistent=false
+Unit=whatsapp-bot-restart.service
+
+[Install]
+WantedBy=timers.target

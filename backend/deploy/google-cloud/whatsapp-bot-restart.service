@@ -1,0 +1,7 @@
+[Unit]
+Description=Daily maintenance restart of Airlert WhatsApp Bot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl try-restart whatsapp-bot.service
+TimeoutStartSec=120
